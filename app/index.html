@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Feeding schedule</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1a1e);--ink:light-dark(#12262b,#e6f0f0);--soft:light-dark(#51666b,#9db4b7);
+--water:light-dark(#0a4f5c,#0b3a45);--line:light-dark(#d3dfe0,#274047);--tip:light-dark(#fff0c9,#40350f);--bad:light-dark(#ffe1d8,#4a2117);--go:light-dark(#0a6475,#58c3d2);--on:light-dark(#fff,#06262d)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
+header{background:var(--water);color:#fff;padding:28px 16px 30px}header>div,main{max-width:760px;margin:auto}
+h1{font-size:clamp(30px,8vw,46px);line-height:1.08;margin:0 0 6px;font-weight:700}header p{margin:0 0 16px;color:#cfe6ea}
+main{padding:0 16px 60px}section{padding:22px 0;border-bottom:1px solid var(--line)}h2{font-size:23px;line-height:1.2;margin:0}h3{font-size:19px;margin:26px 0 6px}
+p{margin:4px 0}.soft{color:var(--soft)}.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+button,summary.b{font:inherit;font-weight:600;min-height:44px;padding:9px 16px;border-radius:12px;border:1.5px solid var(--line);background:transparent;color:inherit;cursor:pointer}
+button.go{background:var(--go);border-color:var(--go);color:var(--on)}header button{border-color:#ffffff70}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #f0a92e;outline-offset:2px}
+.tip,.bad{border-radius:14px;padding:12px 14px;margin-top:12px;background:var(--tip)}.bad{background:var(--bad)}
+ul{list-style:none;padding:0;margin:0}li{padding:9px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;justify-content:space-between;align-items:center}
+dialog{border:0;border-radius:18px;background:var(--bg);color:var(--ink);width:min(520px,calc(100vw - 24px));padding:20px}dialog::backdrop{background:#04181ccc}
+label,legend{display:block;font-weight:600;margin-top:14px}label small{font-weight:400;color:var(--soft);display:block}fieldset{border:0;padding:0;margin:0}
+input,select{font:inherit;width:100%;min-height:44px;padding:8px 10px;border-radius:10px;border:1.5px solid var(--line);background:transparent;color:inherit}select option{color:#12262b;background:#fff}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.days label{margin:0;text-align:center;font-size:14px}.days input{min-height:24px;width:22px;height:22px;display:block;margin:2px auto}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}#msg{position:sticky;top:8px;z-index:2}
+</style></head><body>
+<header><div><h1 id="top">Loading…</h1><p id="sub"></p><button id="pause" type="button"></button></div></header>
+<main><div id="msg" role="status"></div><div id="list"></div>
+<div class="row"><button id="add" class="go" type="button">Add an animal or tank</button></div>
+<h3>What happened</h3><ul id="events"></ul><h3>Feedings</h3><ul id="log"></ul></main>
+<dialog id="dlg" aria-labelledby="dt"><form id="form" novalidate><h2 id="dt"></h2>
+<label>Name<input id="f-name" maxlength="40" placeholder="Axolotl, Cats, Reef tank" autocomplete="off"></label>
+<label>Fed in<select id="f-station"><option value="tank">A tank (checked by camera)</option><option value="bowl">A bowl (checked by scale)</option></select></label>
+<label>Portion in grams<small>The pre-measured cup. Ask your vet or a care guide if you're unsure.</small><input id="f-portion" type="number" inputmode="decimal" min="0" step="any"></label>
+<label>Schedule<select id="f-how"><option value="learn">Learn it from me</option><option value="n">Every so many days</option><option value="w">Certain days of the week</option></select></label>
+<p id="h-learn" class="soft">Tap “I fed them” each time you feed. After one or two weeks you'll get a suggested schedule to approve.</p>
+<div id="h-rule"><label>Times<small>Separate with commas, 24-hour clock</small><input id="f-times" placeholder="08:00, 18:00" autocomplete="off"></label>
+<label id="h-n">Every how many days<input id="f-n" type="number" inputmode="numeric" min="1" max="60" step="1"></label>
+<fieldset id="h-w"><legend>Days</legend><div class="days" id="f-days"></div></fieldset>
+<label>Who feeds<select id="f-mode"><option value="remind">I do, just remind me</option><option value="ask">NEO, when I tap to approve</option><option value="auto">NEO, on its own</option></select></label>
+<details><summary class="b" style="margin-top:14px;display:inline-block">Safety limits</summary><p class="soft">NEO never goes past these. Leave empty to set them from the schedule.</p>
+<label>Largest portion, grams<input id="l-p" type="number" inputmode="decimal" min="0" step="any"></label>
+<div class="two"><label>Most feedings a day<input id="l-d" type="number" inputmode="numeric" min="1"></label><label>Hours between feedings<input id="l-g" type="number" inputmode="decimal" min="0" step="any"></label></div></details></div>
+<div id="ferr" role="alert"></div>
+<div class="row"><button class="go" type="submit">Save</button><button type="button" id="cancel">Cancel</button><button type="button" id="del">Delete</button></div></form></dialog>
+<dialog id="past" aria-labelledby="pt"><form id="pform" novalidate><h2 id="pt"></h2><label>When<input id="p-at" type="datetime-local"></label>
+<label>Grams<input id="p-g" type="number" inputmode="decimal" min="0" step="any"></label><div id="perr" role="alert"></div><div class="row"><button class="go" type="submit">Log it</button><button type="button" id="pcancel">Cancel</button></div></form></dialog>
+<script>{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),D=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+let key=location.hash.slice(1),S=null,edit=null,pastId=null;
+try{if(key)localStorage.setItem('k',key);else key=localStorage.getItem('k')||''}catch{}
+const call=async(path,body)=>{let r,j;try{r=await fetch('/api/'+path,body?{method:'POST',headers:{'X-Key':key},body:JSON.stringify(body)}:{headers:{'X-Key':key}});j=await r.json()}catch{throw Error("Can't reach the feeding app. Is it still running?")}if(!r.ok)throw Error(j.error);return j};
+const say=t=>{$('msg').innerHTML=t?`<p class="bad">${esc(t)}</p>`:''};
+const act=async(path,body)=>{try{S=await call(path,body);say('');draw();return true}catch(e){say(e.message);return false}};
+const when=s=>{if(!s)return'';const d=new Date(s),n=new Date(S.now),day=x=>Date.UTC(x.getFullYear(),x.getMonth(),x.getDate())/864e5,k=day(d)-day(n);
+ return({0:'today','-1':'yesterday',1:'tomorrow'}[k]??(k>1&&k<7?d.toLocaleDateString([],{weekday:'long'}):d.toLocaleDateString([],{month:'short',day:'numeric'})))+' at '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
+const cap=s=>s[0].toUpperCase()+s.slice(1),clock=s=>esc(s).replace(/\b(\d\d):(\d\d)\b/g,(_,h,m)=>new Date(2024,0,1,h,m).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));
+const g=x=>x==null?'':(+x)+' g',b=(a,id,t,c='',x='')=>`<button type="button" class="${c}" data-a="${a}" data-id="${esc(id)}" ${x}>${t}</button>`;
+function card(a){let s='',t=a.tip,l=a.last;
+ if(a.feeding)s='NEO is feeding now…';else if(a.due)s=a.mode=='auto'?'Due now. NEO is about to feed.':a.mode=='ask'?'Due now. NEO is waiting for your OK.':'Due now.';else if(a.next)s='Next '+when(a.next);
+ const neo=a.rule&&a.mode!='remind';
+ return`<section><h2>${esc(a.name)}</h2><p>${a.rule?clock(a.describe)+', '+g(a.portion):'Learning your schedule'}</p>${s?`<p><b>${s}</b></p>`:''}
+ <p class="soft">${l?`Last fed ${when(l.at)} by ${l.by=='neo'?'NEO':'a person'}${l.certain?'':' (not confirmed, please check)'}`:'No feedings logged yet'}</p>
+ ${t?`<div class="${t.kind=='warning'?'bad':'tip'}"><p>${clock(t.text)}</p>${t.key?`<div class="row">${b('yes',a.id,'Use this','go',`data-k="${esc(t.key)}"`)}${b('no',a.id,'No thanks','',`data-k="${esc(t.key)}"`)}</div>`:''}</div>`:''}
+ <div class="row">${b('fed',a.id,'I fed them',neo?'':'go')}${neo?b('neo',a.id,'NEO, feed now',a.due?'go':'',a.feeding||a.why_not||S.paused||!S.neo?'disabled':''):''}${b('past',a.id,'Log an earlier one')}${b('edit',a.id,'Edit')}</div>
+ ${neo&&a.why_not&&!a.feeding?`<p class="soft">NEO can't feed now: ${esc(a.why_not)}.</p>`:''}
+ ${l&&!l.eaten&&new Date(S.now)-new Date(l.at)<864e5?`<div class="row"><span style="flex:1 0 100%">How much was eaten?</span>${['all','some','none'].map(e=>b('eat',l.id,{all:'All',some:'Some',none:'None'}[e],'',`data-e="${e}"`)).join('')}</div>`:''}</section>`}
+function draw(){const as=S.animals,d=as.find(a=>a.due),n=as.filter(a=>a.next).sort((x,y)=>x.next<y.next?-1:1)[0];
+ $('top').textContent=S.paused?'Feeding is paused':d?'Due now: '+d.name:n?`Next: ${n.name}`:as.length?'Learning your schedule':'Who do you feed?';
+ $('sub').textContent=(S.paused?'NEO will not feed anyone and missed meals are not reported. ':!d&&n?cap(when(n.next))+'. ':'')+(S.neo?'NEO is simulated. No real robot is connected.':'NEO is not connected.');
+ $('pause').textContent=S.paused?'Resume feeding':'Pause all feeding';
+ $('list').innerHTML=as.map(card).join('');const nm=Object.fromEntries(as.map(a=>[a.id,a.name]));
+ $('events').innerHTML=S.events.slice(0,12).map(e=>`<li><span>${e.kind=='alert'?'<b>Needs you.</b> ':''}${clock(e.text)}<br><span class="soft">${when(e.at)}</span></span></li>`).join('')||'<li class="soft">Nothing yet</li>';
+ $('log').innerHTML=S.feedings.slice(0,20).map(f=>`<li><span>${esc(nm[f.animal])}, ${g(f.grams)||'amount not given'}<br><span class="soft">${when(f.at)}, ${f.by=='neo'?'NEO':'a person'}${f.eaten?', ate '+f.eaten:''}</span></span>${f.by=='person'?b('undo',f.id,'Remove'):''}</li>`).join('')||'<li class="soft">Nothing yet</li>'}
+function show(){const h=$('f-how').value;$('h-learn').hidden=h!='learn';$('h-rule').hidden=h=='learn';$('h-n').hidden=h!='n';$('h-w').hidden=h!='w'}
+function open(a){edit=a;const r=a?.rule,l=a?.limits;$('dt').textContent=a?'Edit '+a.name:'Add an animal or tank';$('ferr').innerHTML='';$('del').hidden=!a;
+ $('f-name').value=a?.name||'';$('f-station').value=a?.station||'tank';$('f-portion').value=a?.portion??'';$('f-how').value=r?r.weekdays?'w':'n':'learn';$('f-times').value=r?.times.join(', ')||'';$('f-n').value=r?.every_days||1;
+ D.forEach((_,i)=>$('d'+i).checked=!!r?.weekdays?.includes(i));$('f-mode').value=a?.mode||'remind';const auto=$('f-mode').options[2];auto.disabled=!a||a.proven<S.auto_after;auto.textContent=auto.disabled?`NEO, on its own (after ${S.auto_after} approved feedings)`:'NEO, on its own';
+ $('l-p').value=l?.max_portion??'';$('l-d').value=l?.max_per_day??'';$('l-g').value=l?.min_gap_hours??'';show();$('dlg').showModal()}
+const num=i=>$(i).value===''?null:+$(i).value;
+$('f-days').innerHTML=D.map((d,i)=>`<label for="d${i}">${d}<input type="checkbox" id="d${i}"></label>`).join('');$('f-how').onchange=show;$('add').onclick=()=>open(null);$('cancel').onclick=()=>$('dlg').close();$('pcancel').onclick=()=>$('past').close();
+$('pause').onclick=()=>act('pause',{on:!S.paused});
+$('form').onsubmit=async e=>{e.preventDefault();const h=$('f-how').value;let rule=null,limits=null;
+ if(h!='learn'){const times=$('f-times').value.split(',').map(t=>t.trim()).filter(Boolean).map(t=>/^\d:/.test(t)?'0'+t:t).sort(),wd=D.map((_,i)=>i).filter(i=>$('d'+i).checked),t=S.now.slice(0,10);
+  if(h=='w'&&!wd.length){$('ferr').innerHTML='<p class="bad">Pick at least one day.</p>';return}
+  rule=h=='w'?{times,weekdays:wd}:{times,every_days:num('f-n'),anchor:edit?.rule?.every_days==num('f-n')?edit.rule.anchor:t};
+  const L=['l-p','l-d','l-g'].map(num),o=edit?.limits,changed=!o||L[0]!=o.max_portion||L[1]!=o.max_per_day||L[2]!=o.min_gap_hours;
+  if(L.some(x=>x!=null)){if(L.some(x=>x==null)){$('ferr').innerHTML='<p class="bad">Fill in all three safety limits, or leave all three empty.</p>';return}limits={max_portion:L[0],max_per_day:L[1],min_gap_hours:L[2]}}}
+ try{S=await call('animal',{id:edit?.id,name:$('f-name').value,station:$('f-station').value,portion:num('f-portion'),rule,limits,mode:rule?$('f-mode').value:'remind'});draw();$('dlg').close()}catch(x){$('ferr').innerHTML=`<p class="bad">${esc(x.message)}</p>`}};
+$('del').onclick=async()=>{if(confirm(`Delete ${edit.name} and its feeding history?`)&&await act('delete',{id:edit.id}))$('dlg').close()};
+$('pform').onsubmit=async e=>{e.preventDefault();if(!$('p-at').value){$('perr').innerHTML='<p class="bad">Choose when.</p>';return}try{S=await call('fed',{id:pastId,at:$('p-at').value,grams:num('p-g')});draw();$('past').close()}catch(x){$('perr').innerHTML=`<p class="bad">${esc(x.message)}</p>`}};
+document.querySelector('main').addEventListener('click',async e=>{const t=e.target.closest('[data-a]');if(!t)return;const{a,id,k}=t.dataset,an=S.animals.find(x=>x.id==id);
+ if(a=='edit')return open(an);if(a=='past'){pastId=id;$('pt').textContent='Earlier feeding for '+an.name;$('p-at').value='';$('p-g').value=an.portion??'';$('perr').innerHTML='';return $('past').showModal()}
+ if(a=='fed'&&an.last&&new Date(S.now)-new Date(an.last.at)<36e5&&!confirm(`${an.name} was fed in the last hour. Log another feeding?`))return;
+ t.disabled=true;await act({fed:'fed',neo:'feed_now',yes:'tip',no:'tip',eat:'eaten',undo:'undo'}[a],a=='eat'?{feeding:id,eaten:t.dataset.e}:a=='undo'?{feeding:id}:{id,key:k,accept:a=='yes'});t.disabled=false});
+const poll=async()=>{try{const n=await call('state');const same=S&&JSON.stringify(n)==JSON.stringify(S);S=n;if(!same)draw()}catch(e){if(!S)$('top').textContent='Feeding schedule';say(e.message)}};poll();setInterval(poll,4000);
+}</script></body></html>
